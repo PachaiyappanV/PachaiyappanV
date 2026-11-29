@@ -8,27 +8,43 @@ on:
     branches:
       - main
 
+permissions:
+  contents: write
+
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      - name: Generate GitHub Contributions Snake Animations
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Generate Lifetime Contribution Calendar and Snake
+        env:
+          GITHUB_USER_NAME: ${{ github.repository_owner }}
+          # Optional classic PAT with read:user for private contribution counts.
+          # Falls back to GITHUB_TOKEN, which may only expose public contribution data.
+          GH_CONTRIBUTIONS_TOKEN: ${{ secrets.GH_CONTRIBUTIONS_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/generate-lifetime-snake.py
+
+      # Preserve the existing ocean GIF output.
+      - name: Generate Ocean Snake GIF
         uses: Platane/snk@v3
         with:
           github_user_name: ${{ github.repository_owner }}
           outputs: |
-            dist/github-snake.svg
-            dist/github-snake-dark.svg?palette=github-dark
             dist/ocean.gif?color_snake=orange&color_dots=#bfd6f6,#8dbdff,#64a1f4,#4b91f1,#3c7dd9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: List dist directory contents
-        run: ls -la ./dist
+      - name: List generated files
+        run: ls -lah ./dist
 
       - name: Deploy to Output Branch
         uses: peaceiris/actions-gh-pages@v3
@@ -36,4 +52,4 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
           publish_branch: output
-          commit_message: "Update snake animation [skip ci]"
+          commit_message: "Update lifetime contribution snake [skip ci]"
