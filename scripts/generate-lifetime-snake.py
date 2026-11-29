@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Generate a multi-year GitHub contribution calendar with animated snake heads.
 
-Uses GitHub's GraphQL contributionsCollection one calendar year at a time.
-Private contribution counts are included when the supplied token has the
-required access (a classic PAT with read:user is the documented option).
+Fetches GitHub's GraphQL contribution calendar one year at a time. For private
+contribution counts, set GH_CONTRIBUTIONS_TOKEN to a classic PAT with read:user.
 """
 from __future__ import annotations
 
@@ -21,19 +20,18 @@ LOGIN = os.environ.get("GITHUB_REPOSITORY_OWNER") or os.environ.get("GITHUB_USER
 TOKEN = os.environ.get("GH_CONTRIBUTIONS_TOKEN") or os.environ.get("GITHUB_TOKEN")
 OUT = Path("dist")
 
-QUERY = """
+PROFILE_QUERY = """
+query($login: String!) {
+  user(login: $login) { createdAt }
+}
+"""
+CALENDAR_QUERY = """
 query($login: String!, $from: DateTime!, $to: DateTime!) {
   user(login: $login) {
-    createdAt
     contributionsCollection(from: $from, to: $to) {
       contributionCalendar {
         totalContributions
-        weeks {
-          contributionDays {
-            date
-            contributionCount
-          }
-        }
+        weeks { contributionDays { date contributionCount } }
       }
     }
   }
@@ -41,13 +39,12 @@ query($login: String!, $from: DateTime!, $to: DateTime!) {
 """
 
 
-def graphql(payload: dict) -> dict:
+def graphql(query: str, variables: dict) -> dict:
     if not TOKEN:
         raise RuntimeError("Missing GH_CONTRIBUTIONS_TOKEN or GITHUB_TOKEN.")
-    body = json.dumps({"query": QUERY, "variables": payload}).encode()
+    body = json.dumps({"query": query, "variables": variables}).encode()
     request = urllib.request.Request(
-        API_URL,
-        data=body,
+        API_URL, data=body,
         headers={
             "Authorization": f"Bearer {TOKEN}",
             "Content-Type": "application/json",
@@ -62,6 +59,8 @@ def graphql(payload: dict) -> dict:
                 result = json.loads(response.read().decode())
             if result.get("errors"):
                 raise RuntimeError("GitHub GraphQL error: " + json.dumps(result["errors"]))
+            if not result.get("data"):
+                raise RuntimeError("GitHub GraphQL returned no data.")
             return result["data"]
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode(errors="replace")
@@ -78,28 +77,22 @@ def graphql(payload: dict) -> dict:
 
 def fetch_history() -> tuple[dict[int, dict[dt.date, int]], dict[int, int]]:
     now = dt.datetime.now(dt.timezone.utc)
-    profile = graphql({
-        "login": LOGIN,
-        "from": "2008-01-01T00:00:00Z",
-        "to": now.isoformat().replace("+00:00", "Z"),
-    })["user"]
+    profile = graphql(PROFILE_QUERY, {"login": LOGIN})["user"]
     if not profile:
         raise RuntimeError(f"GitHub user {LOGIN!r} was not found.")
 
-    first_year = max(2008, dt.datetime.fromisoformat(
-        profile["createdAt"].replace("Z", "+00:00")
-    ).year)
-    last_year = now.year
+    created = dt.datetime.fromisoformat(profile["createdAt"].replace("Z", "+00:00"))
+    first_year = max(2008, created.year)
     history: dict[int, dict[dt.date, int]] = {}
     totals: dict[int, int] = {}
 
-    for year in range(first_year, last_year + 1):
+    for year in range(first_year, now.year + 1):
         start = f"{year}-01-01T00:00:00Z"
         end = min(
             dt.datetime(year, 12, 31, 23, 59, 59, tzinfo=dt.timezone.utc),
             now,
         ).isoformat().replace("+00:00", "Z")
-        data = graphql({"login": LOGIN, "from": start, "to": end})["user"]
+        data = graphql(CALENDAR_QUERY, {"login": LOGIN, "from": start, "to": end})["user"]
         calendar = data["contributionsCollection"]["contributionCalendar"]
         days: dict[dt.date, int] = {}
         for week in calendar["weeks"]:
@@ -135,10 +128,9 @@ def make_svg(history: dict[int, dict[dt.date, int]], dark: bool) -> str:
     bg = "#0d1117" if dark else "#ffffff"
     text = "#c9d1d9" if dark else "#24292f"
     muted = "#8b949e" if dark else "#57606a"
-    empty = ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"] if dark else [
+    levels = ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"] if dark else [
         "#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39"
     ]
-
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width:.0f}" height="{height:.0f}" viewBox="0 0 {width:.0f} {height:.0f}" role="img" aria-label="GitHub contribution history for {esc(LOGIN)}">',
         f'<rect width="100%" height="100%" rx="8" fill="{bg}"/>',
@@ -152,20 +144,19 @@ def make_svg(history: dict[int, dict[dt.date, int]], dark: bool) -> str:
         parts.append(
             f'<text x="{ox}" y="{oy}" fill="{text}" font-family="Arial,sans-serif" font-size="10" font-weight="600">{year}</text>'
         )
-
         jan1 = dt.date(year, 1, 1)
         first_monday = jan1 - dt.timedelta(days=jan1.weekday())
         path_points = []
-        for day_offset in range((dt.date(year, 12, 31) - jan1).days + 1):
+        last_day = dt.date(year, 12, 31)
+        for day_offset in range((last_day - jan1).days + 1):
             date = jan1 + dt.timedelta(days=day_offset)
             week = (date - first_monday).days // 7
             weekday = date.weekday()
-            x = ox + week * step
-            y = oy + label_h + weekday * step
+            x, y = ox + week * step, oy + label_h + weekday * step
             count = history[year].get(date, 0)
             level = 0 if count == 0 else 1 if count == 1 else 2 if count <= 3 else 3 if count <= 6 else 4
             parts.append(
-                f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="1.1" fill="{empty[level]}">'
+                f'<rect x="{x:.1f}" y="{y:.1f}" width="{cell:.1f}" height="{cell:.1f}" rx="1.1" fill="{levels[level]}">'
                 f'<title>{date.isoformat()}: {count} contributions</title></rect>'
             )
             path_points.append((x + cell / 2, y + cell / 2))
@@ -185,12 +176,11 @@ def make_svg(history: dict[int, dict[dt.date, int]], dark: bool) -> str:
                 f'</circle>'
             )
 
-    # Compact legend
     legend_y = height - 10
     parts.append(f'<text x="{width - 155:.1f}" y="{legend_y}" fill="{muted}" font-family="Arial,sans-serif" font-size="8">Less</text>')
     for level in range(5):
         x = width - 130 + level * 13
-        parts.append(f'<rect x="{x}" y="{legend_y - 8}" width="9" height="9" rx="1.5" fill="{empty[level]}"/>')
+        parts.append(f'<rect x="{x}" y="{legend_y - 8}" width="9" height="9" rx="1.5" fill="{levels[level]}"/>')
     parts.append(f'<text x="{width - 55:.1f}" y="{legend_y}" fill="{muted}" font-family="Arial,sans-serif" font-size="8">More</text>')
     parts.append("</svg>")
     return "".join(parts)
@@ -203,8 +193,7 @@ def main() -> None:
         raise RuntimeError("No contribution history was returned.")
     for filename, dark in (("github-snake.svg", False), ("github-snake-dark.svg", True)):
         (OUT / filename).write_text(make_svg(history, dark), encoding="utf-8")
-    grand_total = sum(totals.values())
-    print(f"Generated lifetime calendar for {LOGIN}: {grand_total} contributions across {len(history)} years.")
+    print(f"Generated {sum(totals.values())} contributions across {len(history)} years.")
     print("Generated dist/github-snake.svg and dist/github-snake-dark.svg")
 
 
