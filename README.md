@@ -1,16 +1,17 @@
 # Hi, I'm Pachaiyappan 👋
 
-**Software Engineer | Full-Stack Development | Backend Engineering**
+# Software Engineer | Full-Stack Development | Backend Engineering
 
-I’m a Software Engineer with 2.5+ years of experience building and operating a multi-tenant SaaS CRM. I work primarily with TypeScript, Node.js, React and Next.js, with a strong focus on backend engineering, microservices and distributed systems.
+I'm a Software Engineer with 2.5+ years of experience building and maintaining multi-tenant SaaS applications. I work primarily with TypeScript, Node.js, React, and Next.js, with a strong focus on backend engineering, microservices, distributed systems, and scalable application architecture.
 
 ## About Me
 
-- 💻 Building and maintaining full-stack SaaS applications.
-- ⚙️ Experienced in designing microservices, backend services, REST APIs and event-driven systems.
-- 🔄 Worked with asynchronous processing, real-time communication and background jobs.
-- ☁️ Experienced in deploying and operating containerized applications on AWS.
-- 🧠 Interested in distributed systems, database design, system architecture and backend performance.
+- 💻 Building and maintaining full-stack SaaS applications using TypeScript, React, Next.js, and Node.js.
+- ⚙️ Experienced in developing microservices, REST APIs, and inter-service communication using gRPC.
+- 🔄 Worked with event-driven architectures, RabbitMQ, BullMQ, asynchronous processing, and real-time communication.
+- 🗄️ Experienced in database design, query optimization, and caching using PostgreSQL, MongoDB, and Redis.
+- ☁️ Experienced in containerizing and deploying applications on AWS using Docker and related cloud services.
+- 🧠 Interested in distributed systems, system design, database architecture, and backend performance.
 
 ---
 
